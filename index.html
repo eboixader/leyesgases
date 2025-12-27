@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSI Flors: Analizador de Gases</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1f2937; /* Gris oscuro para el fondo */
+        }
+        .control-panel {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1rem;
+        }
+        @media (min-width: 1024px) {
+            .control-panel {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+        .control-card {
+            background-color: #ffffff;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            border: 1px solid #d1d5db;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .control-card.disabled {
+            opacity: 0.6;
+            background-color: #f3f4f6;
+            box-shadow: none;
+        }
+        .control-card.disabled input[type="range"] {
+            cursor: not-allowed;
+        }
+        .mode-button {
+            transition: all 0.2s ease;
+            border: 2px solid #d1d5db;
+            font-weight: 500;
+        }
+        .mode-button:hover {
+            background-color: #e5e7eb;
+            border-color: #9ca3af;
+        }
+        .mode-button.active {
+            background-color: #3b82f6;
+            color: white;
+            border-color: #1d4ed8;
+            font-weight: 600;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+        }
+        /* Colores de los sliders */
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid; cursor: pointer; }
+        input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid; cursor: pointer; }
+        #slider-pressure {--color: #a855f7;} #slider-volume {--color: #3b82f6;} #slider-temperature {--color: #ef4444;} #slider-moles {--color: #22c55e;}
+        input[type="range"] { accent-color: var(--color); }
+        input[type="range"]::-webkit-slider-thumb { border-color: var(--color); }
+        input[type="range"]::-moz-range-thumb { border-color: var(--color); }
+    </style>
+</head>
+<body class="text-gray-800 flex flex-col items-center min-h-screen p-4">
+
+    <div class="w-full max-w-7xl mx-auto bg-gray-100 rounded-2xl shadow-2xl p-4 sm:p-6">
+        <div class="flex flex-col lg:flex-row gap-6">
+            <!-- Columna de Simulación -->
+            <div class="flex-grow lg:w-3/5 flex flex-col items-center">
+                <h1 class="text-2xl sm:text-4xl font-bold text-gray-900 mb-2 text-center">CSI Flors: Analizador de Gases</h1>
+                <p id="subtitle" class="text-center text-gray-600 mb-4 h-12 px-4">Agentes, hemos encontrado una sustancia gaseosa. Usad el analizador para determinar sus propiedades.</p>
+                <div id="simulation-container" class="w-full h-80 sm:h-96 bg-gray-800 rounded-lg relative overflow-hidden border-4 border-gray-500 shadow-inner">
+                    <!-- Canvas de Three.js -->
+                </div>
+            </div>
+
+            <!-- Columna de Controles -->
+            <div class="flex-shrink-0 lg:w-2/5 flex flex-col gap-4">
+                <!-- Selector de Modo -->
+                <div>
+                    <h3 class="text-lg font-semibold text-center mb-3 text-gray-700">Protocolo de Análisis</h3>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <button id="btn-boyle" class="mode-button py-2 px-3 bg-white rounded-md text-sm">Boyle</button>
+                        <button id="btn-charles" class="mode-button py-2 px-3 bg-white rounded-md text-sm">Charles</button>
+                        <button id="btn-gaylussac" class="mode-button py-2 px-3 bg-white rounded-md text-sm">Gay-Lussac</button>
+                        <button id="btn-avogadro" class="mode-button py-2 px-3 bg-white rounded-md text-sm">Avogadro</button>
+                        <button id="btn-ideal" class="mode-button py-2 px-3 bg-white rounded-md text-sm col-span-2 sm:col-span-1">Análisis Libre</button>
+                    </div>
+                </div>
+                
+                <!-- Paneles de Control -->
+                <div class="control-panel">
+                    <!-- Presión -->
+                    <div id="panel-pressure" class="control-card">
+                        <div class="flex items-center gap-2">
+                            <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                            <label class="font-semibold text-purple-700">Presión (P)</label>
+                        </div>
+                        <input id="slider-pressure" type="range" min="0.5" max="4" value="1" step="0.1" class="w-full mt-2 h-2 bg-purple-100 rounded-lg">
+                        <p class="text-center text-xl font-bold mt-1 text-gray-800"><span id="display-pressure">1.0</span> atm</p>
+                    </div>
+                    <!-- Volumen -->
+                    <div id="panel-volume" class="control-card">
+                         <div class="flex items-center gap-2">
+                            <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 1v4m0 0h-4m4 0l-5-5"></path></svg>
+                            <label class="font-semibold text-blue-700">Volumen (V)</label>
+                        </div>
+                        <input id="slider-volume" type="range" min="5" max="20" value="10" step="0.1" class="w-full mt-2 h-2 bg-blue-100 rounded-lg">
+                        <p class="text-center text-xl font-bold mt-1 text-gray-800"><span id="display-volume">10.0</span> L</p>
+                    </div>
+                    <!-- Temperatura -->
+                    <div id="panel-temperature" class="control-card">
+                        <div class="flex items-center gap-2">
+                            <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                            <label class="font-semibold text-red-700">Temperatura (T)</label>
+                        </div>
+                        <input id="slider-temperature" type="range" min="100" max="500" value="293" step="1" class="w-full mt-2 h-2 bg-red-100 rounded-lg">
+                        <p class="text-center text-xl font-bold mt-1 text-gray-800"><span id="display-temperature">293</span> K</p>
+                    </div>
+                    <!-- Moles -->
+                    <div id="panel-moles" class="control-card">
+                         <div class="flex items-center gap-2">
+                            <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                            <label class="font-semibold text-green-700">Cantidad (n)</label>
+                        </div>
+                        <input id="slider-moles" type="range" min="50" max="250" value="100" step="1" class="w-full mt-2 h-2 bg-green-100 rounded-lg">
+                        <p class="text-center text-xl font-bold mt-1 text-gray-800"><span id="display-moles">100</span> partículas</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- ELEMENTOS DEL DOM ---
+        const elements = {
+            container: document.getElementById('simulation-container'),
+            subtitle: document.getElementById('subtitle'),
+            buttons: {
+                boyle: document.getElementById('btn-boyle'),
+                charles: document.getElementById('btn-charles'),
+                gaylussac: document.getElementById('btn-gaylussac'),
+                avogadro: document.getElementById('btn-avogadro'),
+                ideal: document.getElementById('btn-ideal'),
+            },
+            panels: {
+                pressure: document.getElementById('panel-pressure'),
+                volume: document.getElementById('panel-volume'),
+                temperature: document.getElementById('panel-temperature'),
+                moles: document.getElementById('panel-moles'),
+            },
+            sliders: {
+                pressure: document.getElementById('slider-pressure'),
+                volume: document.getElementById('slider-volume'),
+                temperature: document.getElementById('slider-temperature'),
+                moles: document.getElementById('slider-moles'),
+            },
+            displays: {
+                pressure: document.getElementById('display-pressure'),
+                volume: document.getElementById('display-volume'),
+                temperature: document.getElementById('display-temperature'),
+                moles: document.getElementById('display-moles'),
+            }
+        };
+
+        // --- ESTADO DE LA SIMULACIÓN ---
+        let state = {
+            mode: 'ideal',
+            P: 1, V: 10, T: 293, n: 100,
+            constants: {}
+        };
+        // RENOMBRADO para evitar conflictos de sintaxis (Error: Identifier 'R' has already been declared)
+        const CONSTANTE_IDEAL_GAS_R = 0.082; 
+        const FACTOR_ESCALA_K = CONSTANTE_IDEAL_GAS_R / (6.022e23) * 1e24; 
+
+        // --- THREE.JS SETUP ---
+        let scene, camera, renderer, particles = [], box;
+        const particleSize = 0.15;
+
+        function initThree() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1f2937); // bg-gray-800
+            const aspect = elements.container.clientWidth / elements.container.clientHeight;
+            camera = new THREE.OrthographicCamera(-12 * aspect, 12 * aspect, 12, -12, 0.1, 1000);
+            camera.position.z = 10;
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(elements.container.clientWidth, elements.container.clientHeight);
+            elements.container.appendChild(renderer.domElement);
+            const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
+            const edges = new THREE.EdgesGeometry(boxGeometry);
+            box = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x6b7280 })); // gray-500
+            scene.add(box);
+            animate();
+        }
+
+        // --- LÓGICA DE LA SIMULACIÓN ---
+        function updateSimulation() {
+            // Leer valores de los sliders
+            state.P = parseFloat(elements.sliders.pressure.value);
+            state.V = parseFloat(elements.sliders.volume.value);
+            state.T = parseFloat(elements.sliders.temperature.value);
+            state.n = parseInt(elements.sliders.moles.value);
+
+            // Aplicar la ley según el modo
+            switch (state.mode) {
+                case 'boyle':
+                    state.T = state.constants.T;
+                    state.n = state.constants.n;
+                    state.P = (state.n * FACTOR_ESCALA_K * state.T) / state.V;
+                    break;
+                case 'charles':
+                    state.P = state.constants.P;
+                    state.n = state.constants.n;
+                    state.V = (state.n * FACTOR_ESCALA_K * state.T) / state.P;
+                    break;
+                case 'gaylussac':
+                    state.V = state.constants.V;
+                    state.n = state.constants.n;
+                    state.P = (state.n * FACTOR_ESCALA_K * state.T) / state.V;
+                    break;
+                case 'avogadro':
+                    state.P = state.constants.P;
+                    state.T = state.constants.T;
+                    state.V = (state.n * FACTOR_ESCALA_K * state.T) / state.P;
+                    break;
+                case 'ideal':
+                    state.P = (state.n * FACTOR_ESCALA_K * state.T) / state.V;
+                    break;
+            }
+
+            updateUI();
+            updateVisuals();
+        }
+        
+        function updateUI() {
+            elements.sliders.pressure.value = state.P;
+            elements.displays.pressure.textContent = state.P.toFixed(2);
+            elements.sliders.volume.value = Math.max(5, Math.min(20, state.V));
+            elements.displays.volume.textContent = state.V.toFixed(1);
+            elements.sliders.temperature.value = state.T;
+            elements.displays.temperature.textContent = state.T.toFixed(0);
+            elements.sliders.moles.value = state.n;
+            elements.displays.moles.textContent = state.n;
+        }
+
+        function updateVisuals() {
+            while (particles.length < state.n) {
+                const p = new THREE.Mesh(new THREE.SphereGeometry(particleSize, 16, 16), new THREE.MeshBasicMaterial({color: 0x9333ea})); // Color morado CSI
+                p.userData.velocity = new THREE.Vector3();
+                particles.push(p);
+                scene.add(p);
+            }
+            while (particles.length > state.n) {
+                scene.remove(particles.pop());
+            }
+
+            const speedFactor = Math.sqrt(state.T / 293) * 0.15;
+            particles.forEach(p => {
+                if(p.userData.velocity.length() === 0) {
+                    const angle = Math.random() * 2 * Math.PI;
+                    p.userData.velocity.set(Math.cos(angle), Math.sin(angle), 0);
+                }
+                p.userData.velocity.setLength(speedFactor);
+            });
+
+            const boxHeight = 20;
+            const boxWidth = (state.V / 10) * 20;
+            box.scale.set(boxWidth, boxHeight, 1);
+            const bounds = { x: boxWidth / 2, y: boxHeight / 2 };
+            particles.forEach(p => {
+                p.position.x = THREE.MathUtils.clamp(p.position.x, -bounds.x + particleSize, bounds.x - particleSize);
+                p.position.y = THREE.MathUtils.clamp(p.position.y, -bounds.y + particleSize, bounds.y - particleSize);
+            });
+        }
+
+        function setMode(newMode) {
+            state.mode = newMode;
+            
+            Object.values(elements.panels).forEach(p => p.classList.remove('disabled'));
+            Object.values(elements.sliders).forEach(s => s.disabled = false);
+            Object.values(elements.buttons).forEach(b => b.classList.remove('active'));
+            elements.buttons[newMode === 'ideal' ? 'ideal' : newMode].classList.add('active');
+
+            const subtitles = {
+                boyle: 'Misión: Analizar compresibilidad. Mueve el slider de Volumen.',
+                charles: 'Misión: Analizar expansión térmica. Mueve el slider de Temperatura.',
+                gaylussac: 'Misión: Analizar isocoras. Mueve el slider de Temperatura.',
+                avogadro: 'Misión: Analizar composición. Mueve el slider de Cantidad.',
+                ideal: 'Modo de Análisis Libre. La presión se ajustará a las demás variables.'
+            };
+            elements.subtitle.textContent = subtitles[newMode];
+
+            const disable = (panel, lockValue) => {
+                elements.panels[panel].classList.add('disabled');
+                elements.sliders[panel].disabled = true;
+                state.constants[lockValue] = state[lockValue];
+            };
+
+            switch (newMode) {
+                case 'boyle':
+                    disable('temperature', 'T'); disable('moles', 'n'); disable('pressure', 'P');
+                    break;
+                case 'charles':
+                    disable('pressure', 'P'); disable('moles', 'n'); disable('volume', 'V');
+                    break;
+                case 'gaylussac':
+                    disable('volume', 'V'); disable('moles', 'n'); disable('pressure', 'P');
+                    break;
+                case 'avogadro':
+                    disable('pressure', 'P'); disable('temperature', 'T'); disable('volume', 'V');
+                    break;
+                case 'ideal':
+                    disable('pressure', 'P');
+                    break;
+            }
+            updateSimulation();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const bounds = { x: box.scale.x / 2 - particleSize, y: box.scale.y / 2 - particleSize };
+            particles.forEach(p => {
+                p.position.add(p.userData.velocity);
+                if (p.position.x < -bounds.x || p.position.x > bounds.x) {
+                    p.position.x = THREE.MathUtils.clamp(p.position.x, -bounds.x, bounds.x);
+                    p.userData.velocity.x *= -1;
+                }
+                if (p.position.y < -bounds.y || p.position.y > bounds.y) {
+                    p.position.y = THREE.MathUtils.clamp(p.position.y, -bounds.y, bounds.y);
+                    p.userData.velocity.y *= -1;
+                }
+            });
+            renderer.render(scene, camera);
+        }
+
+        Object.values(elements.sliders).forEach(slider => {
+            slider.addEventListener('input', updateSimulation);
+        });
+
+        elements.buttons.boyle.addEventListener('click', () => setMode('boyle'));
+        elements.buttons.charles.addEventListener('click', () => setMode('charles'));
+        elements.buttons.gaylussac.addEventListener('click', () => setMode('gaylussac'));
+        elements.buttons.avogadro.addEventListener('click', () => setMode('avogadro'));
+        elements.buttons.ideal.addEventListener('click', () => setMode('ideal'));
+
+        window.addEventListener('resize', () => {
+            const aspect = elements.container.clientWidth / elements.container.clientHeight;
+            camera.left = -12 * aspect;
+            camera.right = 12 * aspect;
+            camera.updateProjectionMatrix();
+            renderer.setSize(elements.container.clientWidth, elements.container.clientHeight);
+        }, false);
+
+        initThree();
+        setMode('ideal');
+    </script>
+</body>
+</html>
